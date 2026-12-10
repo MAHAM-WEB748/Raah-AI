@@ -74,3 +74,19 @@
 .listening-ring {
   animation: pulseRing 1.5s cubic-bezier(0.24, 0, 0.38, 1) infinite;
 }
+
+/* Parkinson's-Friendly Reduced Motion & Extra Focus */
+.parkinsons-mode *,
+.parkinsons-mode *::before,
+.parkinsons-mode *::after {
+  animation: none !important;
+  transition-duration: 0.05s !important;
+  transform: none !important;
+}
+
+.parkinsons-mode button:focus-visible,
+.parkinsons-mode input:focus-visible,
+.parkinsons-mode select:focus-visible {
+  outline: 4px solid #facc15 !important;
+  outline-offset: 4px !important;
+}

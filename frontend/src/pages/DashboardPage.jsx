@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  Accessibility,
+  ArrowLeftRight,
   AudioLines,
   Banknote,
   BookOpen,
@@ -8,6 +10,7 @@ import {
   Globe,
   Mic,
   Palette,
+  Pill,
   Search,
   ServerCrash,
   ShieldAlert,
@@ -18,6 +21,8 @@ import {
 import CameraPanel from '../components/CameraPanel';
 import ResponsePanel from '../components/ResponsePanel';
 import {
+  analyzeMedicine,
+  convertCurrency,
   describeSurroundings,
   identifyColors,
   readTextOCR,
@@ -44,6 +49,11 @@ export default function DashboardPage({
   onStopSpeaking,
 }) {
   const [objectQuestion, setObjectQuestion] = useState('');
+  const [medicineQuestion, setMedicineQuestion] = useState('');
+  const [convAmount, setConvAmount] = useState('100');
+  const [convFrom, setConvFrom] = useState('USD');
+  const [convTo, setConvTo] = useState('PKR');
+  const [convTextQuery, setConvTextQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
@@ -136,6 +146,67 @@ export default function DashboardPage({
         pakistaniContext: preferences.pakistani_context,
       })
     );
+
+  const runDirectAction = async (fn) => {
+    setError('');
+    setLoading(true);
+    try {
+      const data = await fn();
+      setResult(data);
+      if (preferences.auto_speak && data?.spoken_text) {
+        onSpeak(data.spoken_text);
+      }
+    } catch (err) {
+      const errMsg = err?.message || 'Failed to reach RaahAI backend.';
+      setError(errMsg);
+      if (preferences.auto_speak) {
+        onSpeak(errMsg);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAnalyzeMedicine = () => {
+    if (!capturedFile && !medicineQuestion.trim()) {
+      const msg =
+        language === 'ur'
+          ? 'دوائی کا نام لکھیں یا پیکجنگ کی تصویر منتخب کریں۔'
+          : 'Enter a medicine name/question or capture a medicine packaging photo first.';
+      setError(msg);
+      onSpeak(msg);
+      return;
+    }
+    runDirectAction(() =>
+      analyzeMedicine({
+        imageFile: capturedFile,
+        query: medicineQuestion,
+        language,
+        pakistaniContext: preferences.pakistani_context,
+      })
+    );
+  };
+
+  const handleConvertCurrency = (useNaturalText = false) => {
+    if (useNaturalText) {
+      if (!convTextQuery.trim()) return;
+      runDirectAction(() => convertCurrency({ query: convTextQuery, language }));
+      return;
+    }
+    const amt = parseFloat(convAmount);
+    if (!amt || amt <= 0) {
+      setError('Please enter an amount greater than 0.');
+      return;
+    }
+    runDirectAction(() =>
+      convertCurrency({
+        amount: amt,
+        fromCurrency: convFrom,
+        toCurrency: convTo,
+        language,
+      })
+    );
+  };
 
   const handleClearSavedHistory = async () => {
     const msg = await onClearHistory();
@@ -314,30 +385,145 @@ export default function DashboardPage({
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            {/* Medicine Assistant */}
+            <div className="space-y-2 rounded-2xl border border-cyan-400/25 bg-navy-950/60 p-3.5">
+              <label htmlFor="medicine-query" className="flex items-center gap-1.5 text-xs font-semibold text-cyan-200">
+                <Pill className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+                <span>
+                  {language === 'ur'
+                    ? 'دوائی اسسٹنٹ (نام لکھیں یا تصویر سے پیکجنگ پڑھیں)'
+                    : 'Medicine Assistant (ask by name or analyze attached packaging photo)'}
+                </span>
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="medicine-query"
+                  type="text"
+                  value={medicineQuestion}
+                  onChange={(e) => setMedicineQuestion(e.target.value)}
+                  placeholder={
+                    language === 'ur' ? 'مثلاً: Panadol کس لیے ہے؟' : 'e.g., What is Panadol Extra used for?'
+                  }
+                  className="min-h-[46px] flex-1 rounded-xl border border-white/15 bg-navy-900 px-3.5 py-2 text-sm text-white placeholder-slate-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleAnalyzeMedicine}
+                  disabled={loading}
+                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-cyan-700 px-5 py-2 text-sm font-bold text-white transition hover:bg-cyan-600 disabled:opacity-60"
+                >
+                  <Pill className="h-4 w-4" aria-hidden="true" />
+                  <span>{language === 'ur' ? 'دوائی چیک' : 'Check Medicine'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Live Currency Converter */}
+            <div className="space-y-2.5 rounded-2xl border border-emerald-400/25 bg-navy-950/60 p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-200">
+                <ArrowLeftRight className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                <span>
+                  {language === 'ur'
+                    ? 'لائیو کرنسی کنورٹر (USD, PKR, GBP, EUR, SAR, AED)'
+                    : 'Live Currency Converter (USD, PKR, GBP, EUR, SAR, AED)'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <input
+                  type="number"
+                  min="0.01"
+                  step="any"
+                  value={convAmount}
+                  onChange={(e) => setConvAmount(e.target.value)}
+                  aria-label="Currency amount"
+                  className="min-h-[44px] rounded-xl border border-white/15 bg-navy-900 px-3 py-2 text-sm font-bold text-white"
+                />
+                <select
+                  value={convFrom}
+                  onChange={(e) => setConvFrom(e.target.value)}
+                  aria-label="From currency"
+                  className="min-h-[44px] rounded-xl border border-white/15 bg-navy-900 px-3 py-2 text-sm font-bold text-white"
+                >
+                  {['USD', 'PKR', 'GBP', 'EUR', 'SAR', 'AED'].map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+                <select
+                  value={convTo}
+                  onChange={(e) => setConvTo(e.target.value)}
+                  aria-label="To currency"
+                  className="min-h-[44px] rounded-xl border border-white/15 bg-navy-900 px-3 py-2 text-sm font-bold text-white"
+                >
+                  {['PKR', 'USD', 'GBP', 'EUR', 'SAR', 'AED'].map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleConvertCurrency(false)}
+                  disabled={loading}
+                  className="min-h-[44px] rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-emerald-500 disabled:opacity-60"
+                >
+                  {language === 'ur' ? 'تبدیل کریں' : 'Convert'}
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={convTextQuery}
+                  onChange={(e) => setConvTextQuery(e.target.value)}
+                  placeholder="Or ask: Convert 100 USD to PKR / 5000 PKR to USD"
+                  aria-label="Natural currency conversion query"
+                  className="min-h-[42px] flex-1 rounded-xl border border-white/15 bg-navy-900 px-3 py-1.5 text-xs text-white placeholder-slate-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleConvertCurrency(true)}
+                  disabled={loading || !convTextQuery.trim()}
+                  className="min-h-[42px] rounded-xl border border-emerald-400/40 bg-emerald-950/60 px-3.5 text-xs font-bold text-emerald-200 disabled:opacity-50"
+                >
+                  Ask Rate
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
               <button
                 type="button"
                 onClick={() => onNavigate('handsfree')}
-                className="flex min-h-[52px] items-center justify-center gap-2.5 rounded-2xl border border-brand-400/50 bg-brand-950/60 px-4 py-3 text-sm font-extrabold text-brand-200 transition hover:bg-brand-900/70"
+                className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border border-brand-400/50 bg-brand-950/60 px-3 py-3 text-xs font-extrabold text-brand-200 transition hover:bg-brand-900/70"
               >
-                <AudioLines className="h-5 w-5 text-brand-400" aria-hidden="true" />
+                <AudioLines className="h-4 w-4 text-brand-400" aria-hidden="true" />
                 <span>
                   {language === 'ur'
-                    ? 'بلائنڈ ہینڈز فری وائس موڈ'
-                    : 'Blind Hands-Free Voice Mode'}
+                    ? 'بلائنڈ وائس موڈ'
+                    : 'Blind Voice Mode'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('parkinsons')}
+                className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border border-purple-400/40 bg-purple-950/40 px-3 py-3 text-xs font-extrabold text-purple-200 transition hover:bg-purple-900/50"
+              >
+                <Accessibility className="h-4 w-4 text-purple-300" aria-hidden="true" />
+                <span>
+                  {language === 'ur'
+                    ? 'پارکنسنز موڈ'
+                    : "Parkinson's Mode"}
                 </span>
               </button>
 
               <button
                 type="button"
                 onClick={() => onNavigate('voice')}
-                className="flex min-h-[52px] items-center justify-center gap-2.5 rounded-2xl border border-cyan-400/40 bg-cyan-950/40 px-4 py-3 text-sm font-bold text-cyan-200 transition hover:bg-cyan-900/60"
+                className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border border-cyan-400/40 bg-cyan-950/40 px-3 py-3 text-xs font-bold text-cyan-200 transition hover:bg-cyan-900/60"
               >
-                <Mic className="h-5 w-5" aria-hidden="true" />
+                <Mic className="h-4 w-4" aria-hidden="true" />
                 <span>
                   {language === 'ur'
-                    ? 'وائس اسسٹنٹ کھولیں'
-                    : 'Conversational Voice Chat'}
+                    ? 'وائس چیٹ'
+                    : 'Voice Chat'}
                 </span>
               </button>
             </div>

@@ -16,9 +16,12 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  analyzeMedicine,
   askVoiceAssistant,
+  convertCurrency,
   transcribeVoiceAudio,
 } from '../services/api';
+import { parseVoiceCommand } from '../utils/voiceCommands';
 import {
   isAudioRecordingSupported,
   isSpeechRecognitionSupported,
@@ -95,26 +98,55 @@ export default function VoicePage({
     setLoading(true);
 
     try {
-      const data = await askVoiceAssistant({
-        question: q,
-        imageFile: capturedFile,
-        language,
-        pakistaniContext: preferences.pakistani_context,
-        historyContext: recentHistory,
-      });
+      const parsed = parseVoiceCommand(q);
+      let assistantMsg;
 
-      const assistantMsg = {
-        id: `a-${Date.now()}`,
-        role: 'assistant',
-        text: data.answer,
-        spokenText: data.spoken_text,
-        safetyNotice: data.safety_notice,
-        modelUsed: data.model_used,
-      };
+      if (parsed.action === 'convert_currency') {
+        const data = await convertCurrency({ query: q, language });
+        assistantMsg = {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: `${data.summary} (Rate updated: ${data.last_updated})`,
+          spokenText: data.spoken_text,
+          modelUsed: 'Live ExchangeRate API',
+        };
+      } else if (parsed.action === 'medicine_info') {
+        const data = await analyzeMedicine({
+          imageFile: capturedFile,
+          query: q,
+          language,
+          pakistaniContext: preferences.pakistani_context,
+        });
+        assistantMsg = {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: `${data.medicine_name}\n\nPackaging Read: ${data.package_text_read}\nGeneral Info: ${data.general_purpose}\n\n${data.medical_disclaimer}`,
+          spokenText: data.spoken_text,
+          safetyNotice: data.medical_disclaimer,
+          modelUsed: data.model_used,
+        };
+      } else {
+        const data = await askVoiceAssistant({
+          question: q,
+          imageFile: capturedFile,
+          language,
+          pakistaniContext: preferences.pakistani_context,
+          historyContext: recentHistory,
+        });
+        assistantMsg = {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: data.answer,
+          spokenText: data.spoken_text,
+          safetyNotice: data.safety_notice,
+          modelUsed: data.model_used,
+        };
+      }
+
       setMessages((prev) => [...prev, assistantMsg]);
 
-      if (preferences.auto_speak && data.spoken_text) {
-        onSpeak(data.spoken_text);
+      if (preferences.auto_speak && assistantMsg.spokenText) {
+        onSpeak(assistantMsg.spokenText);
       }
     } catch (err) {
       const errMsg = err?.message || 'Could not reach RaahAI voice assistant.';

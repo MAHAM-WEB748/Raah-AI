@@ -162,3 +162,44 @@ Examine the image carefully and describe:
 - {_language_instruction(language)}
 """
 
+
+def build_medicine_prompt(
+    query: str,
+    language: str,
+    pakistani_context: bool,
+    has_image: bool,
+) -> str:
+    question_part = (
+        f'User question or medicine name: "{query.strip()}"'
+        if query.strip()
+        else "No text question provided; identify the medicine from the supplied packaging image."
+    )
+    image_rule = (
+        "An image of medicine packaging/label is attached. Transcribe ONLY text you can actually read."
+        if has_image
+        else "No packaging image is attached. Set package_text_read to 'No packaging image provided' and answer strictly from reliable general reference knowledge if the medicine name is unambiguous."
+    )
+
+    return f"""You are RaahAI, an accessibility assistant helping a visually impaired user understand medicine packaging or general medicine information.
+
+{question_part}
+{image_rule}
+
+Return a valid JSON object with EXACTLY these keys:
+{{
+  "medicine_name": "Identified medicine name (or 'Unclear / Unidentified' if blurry or ambiguous)",
+  "confidence": "high" | "medium" | "low" | "uncertain",
+  "package_text_read": "Exact visible text read from the packaging (brand, generic/active ingredient, strength, expiry date ONLY if clearly legible), or 'No packaging image provided'. Never guess blurry letters or numbers.",
+  "general_purpose": "General reference explanation of what this medicine is typically used for when reliably identifiable (keep clear and simple, clearly distinct from packaging text). If uncertain, state that reliable purpose cannot be confirmed.",
+  "warnings": "Clear warning if packaging/text is blurry, partially visible, expiry date is unreadable, or multiple formulations exist."
+}}
+
+STRICT MEDICAL SAFETY RULES:
+- NEVER invent a medicine name, strength, dosage, or expiry date.
+- NEVER recommend starting, stopping, or changing any medication or dosage based on AI output.
+- Always keep package_text_read strictly factual to what is visible in the image; never present uncertain OCR text as confirmed fact.
+- {_pakistan_context_instruction(pakistani_context)}
+- For "package_text_read" (descriptive labels), "general_purpose", and "warnings": {_language_instruction(language)}
+"""
+
+

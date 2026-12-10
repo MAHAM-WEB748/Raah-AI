@@ -16,7 +16,7 @@ async def health_check() -> HealthResponse:
     message = (
         "RaahAI backend is running and Gemini is configured."
         if configured
-        else "RaahAI backend is running, but GEMINI_API_KEY is not configured yet in backend/.env."
+        else "RaahAI backend is running, but GEMINI_API_KEY is not configured yet."
     )
     if configured:
         try:
@@ -30,5 +30,6 @@ async def health_check() -> HealthResponse:
         gemini_configured=configured,
         configured_model=settings.gemini_model,
         active_model=active_model,
+        storage_backend=settings.storage_backend,
         message=message,
     )

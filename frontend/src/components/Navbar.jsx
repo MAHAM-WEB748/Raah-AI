@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Accessibility,
   AudioLines,
   Camera,
   Contrast,
@@ -29,6 +30,7 @@ export default function Navbar({
     { id: 'landing', label: language === 'ur' ? 'ہوم' : 'Home', icon: Home },
     { id: 'dashboard', label: language === 'ur' ? 'ڈیش بورڈ' : 'Dashboard', icon: LayoutDashboard },
     { id: 'handsfree', label: language === 'ur' ? 'بلائنڈ وائس موڈ' : 'Blind Mode', icon: AudioLines },
+    { id: 'parkinsons', label: language === 'ur' ? 'پارکنسنز موڈ' : "Parkinson's", icon: Accessibility },
     { id: 'camera', label: language === 'ur' ? 'کیمرہ' : 'Camera', icon: Camera },
     { id: 'voice', label: language === 'ur' ? 'وائس اسسٹنٹ' : 'Voice', icon: Mic },
     { id: 'about', label: language === 'ur' ? 'تعارف و اثرات' : 'About', icon: Info },

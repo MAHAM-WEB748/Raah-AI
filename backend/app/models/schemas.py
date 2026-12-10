@@ -13,6 +13,7 @@ class HealthResponse(BaseModel):
     gemini_configured: bool
     configured_model: str
     active_model: str | None = None
+    storage_backend: str = "sqlite_local"
     message: str
 
 
@@ -68,6 +69,50 @@ class AudioTranscribeResponse(BaseModel):
     language: LanguageCode
     model_used: str
     timestamp: str
+
+
+class MedicineResponse(BaseModel):
+    mode: str = "medicine"
+    language: LanguageCode
+    medicine_name: str
+    confidence: Literal["high", "medium", "low", "uncertain"]
+    package_text_read: str
+    general_purpose: str
+    warnings: str
+    medical_disclaimer: str
+    spoken_text: str
+    model_used: str
+    timestamp: str
+
+
+class CurrencyConvertRequest(BaseModel):
+    amount: float | None = Field(default=None, gt=0)
+    from_currency: str | None = None
+    to_currency: str | None = None
+    query: str | None = None
+    language: LanguageCode = "en"
+
+
+class CurrencyConvertResponse(BaseModel):
+    mode: str = "currency_convert"
+    language: LanguageCode
+    amount: float
+    from_currency: str
+    to_currency: str
+    exchange_rate: float
+    converted_amount: float
+    last_updated: str
+    source: str
+    summary: str
+    spoken_text: str
+    timestamp: str
+
+
+class CurrencyRatesResponse(BaseModel):
+    base_currency: str
+    last_updated: str
+    source: str
+    rates: dict[str, float]
 
 
 class PreferencesSchema(BaseModel):

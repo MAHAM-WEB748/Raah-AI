@@ -6,7 +6,11 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from app.database import add_history_if_enabled
 from app.models.schemas import LanguageCode, VisionAnalysisResponse
 from app.services.gemini_service import GeminiConfigError, GeminiServiceError, gemini_service
-from app.services.speech_service import clean_for_speech, safety_disclaimer
+from app.services.speech_service import (
+    clean_for_speech,
+    detect_preferred_language,
+    safety_disclaimer,
+)
 from app.utils.image_utils import validate_and_prepare_image
 
 router = APIRouter(prefix="/api/vision", tags=["Vision"])
@@ -59,7 +63,7 @@ async def recognize_objects(
     language: str = Form("en"),
     pakistani_context: bool = Form(True),
 ) -> VisionAnalysisResponse:
-    lang = _normalize_language(language)
+    lang = "ur" if detect_preferred_language(question, _normalize_language(language)) == "ur" else "en"
     image_bytes, mime_type = await validate_and_prepare_image(image)
 
     try:

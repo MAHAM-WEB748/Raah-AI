@@ -150,6 +150,53 @@ export async function transcribeVoiceAudio({ audioBlob, language = 'en' }) {
   return handleResponse(res);
 }
 
+export async function analyzeMedicine({
+  imageFile = null,
+  query = '',
+  language = 'en',
+  pakistaniContext = true,
+}) {
+  const form = new FormData();
+  form.append('query', query);
+  form.append('language', language);
+  form.append('pakistani_context', String(pakistaniContext));
+  if (imageFile) {
+    form.append('image', imageFile);
+  }
+
+  const res = await fetch(`${API_BASE}/api/medicine/analyze`, {
+    method: 'POST',
+    body: form,
+  });
+  return handleResponse(res);
+}
+
+export async function convertCurrency({
+  amount = null,
+  fromCurrency = null,
+  toCurrency = null,
+  query = '',
+  language = 'en',
+}) {
+  const res = await fetch(`${API_BASE}/api/currency/convert`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      amount,
+      from_currency: fromCurrency,
+      to_currency: toCurrency,
+      query,
+      language,
+    }),
+  });
+  return handleResponse(res);
+}
+
+export async function getCurrencyRates(base = 'USD') {
+  const res = await fetch(`${API_BASE}/api/currency/rates?base=${encodeURIComponent(base)}`);
+  return handleResponse(res);
+}
+
 export async function getPreferences() {
   const res = await fetch(`${API_BASE}/api/preferences`);
   return handleResponse(res);

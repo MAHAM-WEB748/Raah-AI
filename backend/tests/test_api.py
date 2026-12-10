@@ -208,3 +208,118 @@ def test_voice_transcribe_with_gemini_mock(client: TestClient):
     assert res.status_code == 200
     data = res.json()
     assert data["transcript"] == "Describe my surroundings"
+
+
+def test_medicine_analyze_text_and_image_with_gemini_mock(client: TestClient):
+    jpeg = _make_test_jpeg()
+    with patch(
+        "app.routes.medicine.gemini_service.analyze_medicine",
+        return_value=(
+            {
+                "medicine_name": "Panadol Extra (Paracetamol 500mg + Caffeine 65mg)",
+                "confidence": "high",
+                "package_text_read": "PANADOL EXTRA Paracetamol 500mg + Caffeine 65mg",
+                "general_purpose": "Commonly used as a pain reliever and fever reducer.",
+                "warnings": "Verify exact dosage on label before taking.",
+            },
+            "gemini-2.5-flash",
+        ),
+    ):
+        res = client.post(
+            "/api/medicine/analyze",
+            files={"image": ("med.jpg", jpeg, "image/jpeg")},
+            data={"query": "What is this medicine used for?", "language": "en", "pakistani_context": "true"},
+        )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["mode"] == "medicine"
+    assert "Panadol" in data["medicine_name"]
+    assert "doctor or pharmacist" in data["medical_disclaimer"].lower()
+
+
+def test_medicine_requires_query_or_image(client: TestClient):
+    res = client.post("/api/medicine/analyze", data={"query": "", "language": "en"})
+    assert res.status_code == 400
+
+
+def test_currency_convert_usd_to_pkr_and_pkr_to_usd(client: TestClient):
+    mock_usd_rates = {
+        "base": "USD",
+        "rates": {"USD": 1.0, "PKR": 278.5, "GBP": 0.79, "EUR": 0.92, "SAR": 3.75, "AED": 3.67},
+        "last_updated": "Thu, 10 Dec 2026 00:00:00 +0000",
+        "source": "ExchangeRate-API (open.er-api.com)",
+    }
+    mock_pkr_rates = {
+        "base": "PKR",
+        "rates": {"PKR": 1.0, "USD": 0.00359, "GBP": 0.00284, "EUR": 0.0033, "SAR": 0.01346, "AED": 0.01318},
+        "last_updated": "Thu, 10 Dec 2026 00:00:00 +0000",
+        "source": "ExchangeRate-API (open.er-api.com)",
+    }
+
+    with patch("app.services.currency_service.fetch_exchange_rates", return_value=mock_usd_rates):
+        res1 = client.post(
+            "/api/currency/convert",
+            json={"query": "Convert 100 USD to PKR", "language": "en"},
+        )
+    assert res1.status_code == 200
+    d1 = res1.json()
+    assert d1["from_currency"] == "USD"
+    assert d1["to_currency"] == "PKR"
+    assert d1["converted_amount"] == 27850.0
+    assert "2026" in d1["last_updated"]
+
+    with patch("app.services.currency_service.fetch_exchange_rates", return_value=mock_pkr_rates):
+        res2 = client.post(
+            "/api/currency/convert",
+            json={"amount": 5000, "from_currency": "PKR", "to_currency": "USD", "language": "ur"},
+        )
+    assert res2.status_code == 200
+    d2 = res2.json()
+    assert d2["from_currency"] == "PKR"
+    assert d2["to_currency"] == "USD"
+    assert d2["converted_amount"] == 17.95
+    assert "PKR" in d2["summary"]
+
+
+def test_currency_convert_rejects_unsupported_currency(client: TestClient):
+    res = client.post(
+        "/api/currency/convert",
+        json={"amount": 100, "from_currency": "XYZ", "to_currency": "PKR", "language": "en"},
+    )
+    assert res.status_code == 400
+    assert "Unsupported currency" in res.json()["detail"]
+
+
+def test_cors_allows_vercel_preview_and_prod_origins(client: TestClient):
+    res = client.options(
+        "/api/health",
+        headers={
+            "Origin": "https://raah-ai-demo.vercel.app",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert res.status_code == 200
+    assert res.headers.get("access-control-allow-origin") == "https://raah-ai-demo.vercel.app"
+
+
+def test_roman_urdu_auto_detects_urdu_response_language(client: TestClient):
+    with patch(
+        "app.routes.voice.gemini_service.ask_voice_assistant",
+        return_value=("یہ ایک میز ہے جس پر پانی کی بوتل رکھی ہے۔", "gemini-2.5-flash"),
+    ) as mock_ask:
+        res = client.post(
+            "/api/voice/ask",
+            data={"question": "Samne kya hai batao", "language": "en", "pakistani_context": "true"},
+        )
+    assert res.status_code == 200
+    assert res.json()["language"] == "ur"
+    assert mock_ask.call_args.kwargs["language"] == "ur"
+
+
+def test_tts_endpoint_returns_mpeg_audio(client: TestClient):
+    with patch("app.routes.voice.gTTS") as mock_gtts:
+        mock_gtts.return_value.write_to_fp.side_effect = lambda fp: fp.write(b"ID3fake-mp3-bytes")
+        res = client.get("/api/voice/tts?text=%D8%B3%D9%84%D8%A7%D9%85&lang=ur")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("audio/mpeg")
+    assert res.content == b"ID3fake-mp3-bytes"

@@ -1,10 +1,12 @@
 import React from 'react';
 import {
   AlertTriangle,
+  ArrowLeftRight,
   Banknote,
   BookOpen,
   Bot,
   Loader2,
+  Pill,
   RotateCw,
   ShieldAlert,
   Square,
@@ -170,6 +172,82 @@ export default function ResponsePanel({
               </div>
             )}
 
+            {/* Currency Conversion specific view */}
+            {result.mode === 'currency_convert' && (
+              <div className="space-y-3 rounded-2xl border border-emerald-400/30 bg-emerald-950/30 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <ArrowLeftRight className="h-6 w-6 text-emerald-400" aria-hidden="true" />
+                    <span className="text-2xl font-extrabold text-white">
+                      {result.amount} {result.from_currency} → {Number(result.converted_amount).toLocaleString()} {result.to_currency}
+                    </span>
+                  </div>
+                  <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-200">
+                    1 {result.from_currency} = {result.exchange_rate} {result.to_currency}
+                  </span>
+                </div>
+                <p
+                  dir={result.language === 'ur' ? 'rtl' : 'ltr'}
+                  className="text-base leading-relaxed text-slate-100"
+                >
+                  {result.summary}
+                </p>
+                <p className="text-xs text-emerald-200/80">
+                  Source: {result.source} · Last updated: {result.last_updated}
+                </p>
+              </div>
+            )}
+
+            {/* Medicine Assistant specific view */}
+            {result.mode === 'medicine' && (
+              <div className="space-y-3">
+                <div className="rounded-2xl border border-cyan-400/30 bg-cyan-950/30 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Pill className="h-6 w-6 text-cyan-300" aria-hidden="true" />
+                      <span className="text-xl font-extrabold text-white">
+                        {result.medicine_name}
+                      </span>
+                    </div>
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-bold uppercase ${
+                        result.confidence === 'high'
+                          ? 'bg-emerald-500/20 text-emerald-200'
+                          : 'bg-amber-500/20 text-amber-200'
+                      }`}
+                    >
+                      Confidence: {result.confidence}
+                    </span>
+                  </div>
+                  <p
+                    dir={result.language === 'ur' ? 'rtl' : 'ltr'}
+                    className="mt-3 text-base leading-relaxed text-slate-100"
+                  >
+                    <strong className="text-cyan-300">
+                      {language === 'ur' ? 'عمومی معلومات: ' : 'General Reference Info: '}
+                    </strong>
+                    {result.general_purpose}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-navy-950/80 p-4">
+                  <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-400">
+                    {language === 'ur' ? 'پیکجنگ سے پڑھی گئی تحریر' : 'Text Read From Packaging'}
+                  </h3>
+                  <p className="whitespace-pre-wrap text-sm text-slate-200">
+                    {result.package_text_read}
+                  </p>
+                </div>
+
+                {result.warnings && (
+                  <div className="rounded-2xl border border-amber-400/30 bg-amber-950/40 p-3.5 text-sm text-amber-100">
+                    <strong>{language === 'ur' ? 'انتباہ: ' : 'Warning: '}</strong>
+                    {result.warnings}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* OCR specific view */}
             {result.mode === 'ocr' && (
               <div className="space-y-3">
@@ -228,11 +306,11 @@ export default function ResponsePanel({
       </div>
 
       {/* Responsible AI & Safety Disclaimer */}
-      {result && (result.safety_notice || result.disclaimer) && (
+      {result && (result.medical_disclaimer || result.safety_notice || result.disclaimer) && (
         <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-amber-400/30 bg-amber-950/40 px-4 py-3 text-xs leading-relaxed text-amber-100">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
           <p dir={result.language === 'ur' ? 'rtl' : 'ltr'}>
-            {result.disclaimer || result.safety_notice}
+            {result.medical_disclaimer || result.disclaimer || result.safety_notice}
           </p>
         </div>
       )}

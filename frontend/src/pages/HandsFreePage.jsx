@@ -18,7 +18,9 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  analyzeMedicine,
   askVoiceAssistant,
+  convertCurrency,
   describeSurroundings,
   identifyColors,
   readTextOCR,
@@ -71,6 +73,8 @@ export default function HandsFreePage({
     isSpeechRecognitionSupported() ? 'auto' : 'gemini'
   );
   const [manualCommand, setManualCommand] = useState('');
+  const [recognizedText, setRecognizedText] = useState('');
+  const [recognizedIntent, setRecognizedIntent] = useState('');
   const [statusBanner, setStatusBanner] = useState(
     language === 'ur'
       ? 'ہینڈز فری وائس موڈ تیار ہے۔ بولنے کے لیے بڑا مائیک بٹن یا Spacebar دبائیں۔'
@@ -109,18 +113,22 @@ export default function HandsFreePage({
   }, [stopCameraStream]);
 
   const speakAndThen = useCallback(
-    (text, { allowAutoListen = true } = {}) => {
+    (text, { allowAutoListen = true, langOverride = null } = {}) => {
       if (!text) return;
       lastSpokenRef.current = text;
-      onSpeak(text, () => {
-        if (allowAutoListen && continuousRef.current) {
-          setTimeout(() => {
-            if (continuousRef.current) {
-              triggerListenRef.current?.();
-            }
-          }, 450);
-        }
-      });
+      onSpeak(
+        text,
+        () => {
+          if (allowAutoListen && continuousRef.current) {
+            setTimeout(() => {
+              if (continuousRef.current) {
+                triggerListenRef.current?.();
+              }
+            }, 450);
+          }
+        },
+        langOverride
+      );
     },
     [onSpeak]
   );
@@ -246,6 +254,8 @@ export default function HandsFreePage({
     async (rawText) => {
       const parsed = parseVoiceCommand(rawText);
       const { action, transcript } = parsed;
+      setRecognizedText(transcript);
+      setRecognizedIntent(action);
 
       if (action === 'stop_speaking') {
         setContinuousLoop(false);
@@ -281,7 +291,7 @@ export default function HandsFreePage({
         onChangeLanguage('ur');
         const msg = 'زبان اردو میں تبدیل کر دی گئی ہے۔ اب آپ اردو میں بات کر سکتے ہیں۔';
         setStatusBanner(msg);
-        onSpeak(msg);
+        speakAndThen(msg, { allowAutoListen: true, langOverride: 'ur' });
         logEntry(transcript, 'Language -> Urdu', msg);
         return;
       }
@@ -290,7 +300,7 @@ export default function HandsFreePage({
         onChangeLanguage('en');
         const msg = 'Switched language to English.';
         setStatusBanner(msg);
-        onSpeak(msg);
+        speakAndThen(msg, { allowAutoListen: true, langOverride: 'en' });
         logEntry(transcript, 'Language -> English', msg);
         return;
       }
@@ -360,7 +370,12 @@ export default function HandsFreePage({
       try {
         let imageToUse = await getActiveOrSnappedImage();
 
-        if (!imageToUse && action !== 'ask_question') {
+        if (
+          !imageToUse &&
+          action !== 'ask_question' &&
+          action !== 'medicine_info' &&
+          action !== 'convert_currency'
+        ) {
           const needPhotoMsg =
             language === 'ur'
               ? 'ابھی کوئی تصویر موجود نہیں۔ پہلے "کیمرہ شروع کریں" کہیں یا نیچے سے نمونہ تصویر منتخب کریں۔'
@@ -373,37 +388,52 @@ export default function HandsFreePage({
         }
 
         let responseText = '';
+        const activeLang = parsed.detectedLanguage || language;
         if (action === 'describe_scene') {
           const data = await describeSurroundings({
             imageFile: imageToUse,
-            language,
+            language: activeLang,
             pakistaniContext: preferences.pakistani_context,
           });
           responseText = data.spoken_text || data.summary;
         } else if (action === 'read_text') {
           const data = await readTextOCR({
             imageFile: imageToUse,
-            language,
+            language: activeLang,
             pakistaniContext: preferences.pakistani_context,
           });
           responseText = data.spoken_text || data.explanation;
+        } else if (action === 'medicine_info') {
+          const data = await analyzeMedicine({
+            imageFile: imageToUse,
+            query: transcript,
+            language: activeLang,
+            pakistaniContext: preferences.pakistani_context,
+          });
+          responseText = data.spoken_text || `${data.medicine_name}. ${data.general_purpose}`;
+        } else if (action === 'convert_currency') {
+          const data = await convertCurrency({
+            query: transcript,
+            language: activeLang,
+          });
+          responseText = data.spoken_text || data.summary;
         } else if (action === 'check_currency') {
           const data = await recognizeCurrency({
             imageFile: imageToUse,
-            language,
+            language: activeLang,
           });
           responseText = data.spoken_text || `${data.currency_name}. ${data.description}`;
         } else if (action === 'safety_scan') {
           const data = await scanSafetyHazards({
             imageFile: imageToUse,
-            language,
+            language: activeLang,
             pakistaniContext: preferences.pakistani_context,
           });
           responseText = data.spoken_text || data.summary;
         } else if (action === 'identify_colors') {
           const data = await identifyColors({
             imageFile: imageToUse,
-            language,
+            language: activeLang,
             pakistaniContext: preferences.pakistani_context,
           });
           responseText = data.spoken_text || data.summary;
@@ -412,7 +442,7 @@ export default function HandsFreePage({
           const data = await askVoiceAssistant({
             question: transcript,
             imageFile: imageToUse,
-            language,
+            language: activeLang,
             pakistaniContext: preferences.pakistani_context,
           });
           responseText = data.spoken_text || data.answer;
@@ -420,7 +450,7 @@ export default function HandsFreePage({
 
         playSuccessCue();
         setStatusBanner(responseText);
-        speakAndThen(responseText);
+        speakAndThen(responseText, { langOverride: activeLang });
         logEntry(transcript, action, responseText);
       } catch (err) {
         const errMsg = err?.message || 'Gemini request failed.';
@@ -746,6 +776,17 @@ export default function HandsFreePage({
                   </button>
                 </div>
               </div>
+              {recognizedText && (
+                <div className="mb-2.5 rounded-xl border border-white/10 bg-navy-900/90 px-3 py-2 text-xs text-slate-300">
+                  <span className="font-bold text-brand-300">Recognized: </span>
+                  <span className="text-white">&ldquo;{recognizedText}&rdquo;</span>
+                  {recognizedIntent && (
+                    <span className="ml-2 rounded bg-white/10 px-2 py-0.5 text-[10px] uppercase text-slate-300">
+                      {recognizedIntent}
+                    </span>
+                  )}
+                </div>
+              )}
               <p
                 dir={language === 'ur' ? 'rtl' : 'ltr'}
                 className="text-lg font-medium leading-relaxed text-white"

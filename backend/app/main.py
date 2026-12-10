@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.database import init_db
-from app.routes import currency, health, ocr, preferences, vision, voice
+from app.routes import currency, health, medicine, ocr, preferences, vision, voice
 
 
 @asynccontextmanager
@@ -29,6 +29,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
+    allow_origin_regex=settings.cors_origin_regex or None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -37,6 +38,7 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(vision.router)
 app.include_router(ocr.router)
+app.include_router(medicine.router)
 app.include_router(currency.router)
 app.include_router(voice.router)
 app.include_router(preferences.router)

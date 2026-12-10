@@ -11,6 +11,7 @@ from app.config import settings
 from app.utils.prompts import (
     build_color_prompt,
     build_currency_prompt,
+    build_medicine_prompt,
     build_object_prompt,
     build_ocr_prompt,
     build_safety_prompt,
@@ -269,6 +270,51 @@ class GeminiService:
         if cleaned == "[NO_SPEECH]":
             return "", model_used
         return cleaned, model_used
+
+    def analyze_medicine(
+        self,
+        language: str,
+        pakistani_context: bool,
+        query: str = "",
+        image_bytes: bytes | None = None,
+        mime_type: str = "image/jpeg",
+    ) -> tuple[dict[str, Any], str]:
+        prompt = build_medicine_prompt(
+            query=query,
+            language=language,
+            pakistani_context=pakistani_context,
+            has_image=bool(image_bytes),
+        )
+        contents: list[Any] = [prompt]
+        if image_bytes:
+            contents.append(self._image_part(image_bytes, mime_type))
+
+        raw, model_used = self._generate(
+            contents,
+            response_mime_type="application/json",
+        )
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            parsed = {
+                "medicine_name": "Unclear / Unidentified",
+                "confidence": "uncertain",
+                "package_text_read": "No legible packaging text confirmed." if image_bytes else "No packaging image provided.",
+                "general_purpose": raw,
+                "warnings": "Could not parse structured medicine fields; please verify with a pharmacist or doctor.",
+            }
+
+        conf = str(parsed.get("confidence", "uncertain")).lower().strip()
+        if conf not in {"high", "medium", "low", "uncertain"}:
+            conf = "uncertain"
+
+        return {
+            "medicine_name": str(parsed.get("medicine_name", "Unclear / Unidentified")).strip(),
+            "confidence": conf,
+            "package_text_read": str(parsed.get("package_text_read", "")).strip() or "No packaging text read.",
+            "general_purpose": str(parsed.get("general_purpose", "")).strip() or "Unable to confirm medicine purpose reliably.",
+            "warnings": str(parsed.get("warnings", "")).strip(),
+        }, model_used
 
 
 gemini_service = GeminiService()

@@ -2,6 +2,9 @@
  * Browser Web Speech API wrapper + MediaRecorder fallback for Gemini audio transcription.
  */
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+let activeAudio = null;
+
 export function isSpeechSynthesisSupported() {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
@@ -20,6 +23,15 @@ export function isAudioRecordingSupported() {
 }
 
 export function stopSpeaking() {
+  if (activeAudio) {
+    try {
+      activeAudio.pause();
+      activeAudio.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    activeAudio = null;
+  }
   if (!isSpeechSynthesisSupported()) return;
   try {
     window.speechSynthesis.cancel();
@@ -28,13 +40,27 @@ export function stopSpeaking() {
   }
 }
 
+let cachedVoices = [];
+
+function refreshVoices() {
+  if (!isSpeechSynthesisSupported()) return [];
+  cachedVoices = window.speechSynthesis.getVoices() || [];
+  return cachedVoices;
+}
+
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  refreshVoices();
+  window.speechSynthesis.onvoiceschanged = refreshVoices;
+}
+
 function pickVoice(language) {
   if (!isSpeechSynthesisSupported()) return null;
-  const voices = window.speechSynthesis.getVoices() || [];
+  const voices = refreshVoices();
   if (!voices.length) return null;
 
   if (language === 'ur') {
     return (
+      voices.find((v) => v.lang.toLowerCase() === 'ur-pk') ||
       voices.find((v) => v.lang.toLowerCase().startsWith('ur')) ||
       voices.find((v) => v.lang.toLowerCase().includes('pk')) ||
       voices.find((v) => v.lang.toLowerCase().startsWith('hi')) ||
@@ -49,19 +75,66 @@ function pickVoice(language) {
   );
 }
 
+function hasNativeUrduVoice() {
+  const voices = refreshVoices();
+  return voices.some((v) => v.lang.toLowerCase().startsWith('ur'));
+}
+
+function playBackendTts(text, { language, rate, onStart, onEnd, onError }) {
+  try {
+    const clipped = String(text).slice(0, 950);
+    const url = `${API_BASE}/api/voice/tts?text=${encodeURIComponent(clipped)}&lang=${encodeURIComponent(language)}`;
+    const audio = new Audio(url);
+    audio.playbackRate = Math.min(Math.max(Number(rate) || 1.0, 0.6), 1.6);
+    activeAudio = audio;
+    audio.onplay = () => onStart?.();
+    audio.onended = () => {
+      if (activeAudio === audio) activeAudio = null;
+      onEnd?.();
+    };
+    audio.onerror = (e) => {
+      if (activeAudio === audio) activeAudio = null;
+      onError?.(e);
+      onEnd?.();
+    };
+    audio.play().catch((err) => {
+      if (activeAudio === audio) activeAudio = null;
+      onError?.(err);
+      onEnd?.();
+    });
+    return true;
+  } catch {
+    onEnd?.();
+    return false;
+  }
+}
+
 export function speakText(text, { language = 'en', rate = 1.0, onStart, onEnd, onError } = {}) {
-  if (!text || !isSpeechSynthesisSupported()) {
+  if (!text) {
     onEnd?.();
     return false;
   }
 
   stopSpeaking();
 
+  // Auto-switch speech language to Urdu if the response itself is in Urdu script
+  const effectiveLang = /[\u0600-\u06FF]/.test(text) ? 'ur' : language;
+
+  // On Windows/browsers without a local Urdu voice, SpeechSynthesis drops Urdu script silently.
+  // Use backend gTTS MP3 audio so Urdu always speaks aloud clearly.
+  if (effectiveLang === 'ur' && !hasNativeUrduVoice()) {
+    return playBackendTts(text, { language: 'ur', rate, onStart, onEnd, onError });
+  }
+
+  if (!isSpeechSynthesisSupported()) {
+    return playBackendTts(text, { language: effectiveLang, rate, onStart, onEnd, onError });
+  }
+
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = language === 'ur' ? 'ur-PK' : 'en-US';
+  utterance.lang = effectiveLang === 'ur' ? 'ur-PK' : 'en-US';
   utterance.rate = Math.min(Math.max(Number(rate) || 1.0, 0.6), 1.6);
 
-  const chosenVoice = pickVoice(language);
+  const chosenVoice = pickVoice(effectiveLang);
   if (chosenVoice) {
     utterance.voice = chosenVoice;
   }
@@ -70,6 +143,10 @@ export function speakText(text, { language = 'en', rate = 1.0, onStart, onEnd, o
   utterance.onend = () => onEnd?.();
   utterance.onerror = (e) => {
     if (e?.error !== 'interrupted' && e?.error !== 'canceled') {
+      if (effectiveLang === 'ur') {
+        playBackendTts(text, { language: 'ur', rate, onStart, onEnd, onError });
+        return;
+      }
       onError?.(e);
     }
     onEnd?.();
@@ -176,6 +253,7 @@ export async function startGeminiAudioRecorder({
   const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
   const chunks = [];
   let stopped = false;
+  let cancelled = false;
   let silenceTimer = null;
   let maxTimer = null;
   let rafId = null;
@@ -191,9 +269,10 @@ export async function startGeminiAudioRecorder({
     stream.getTracks().forEach((t) => t.stop());
   };
 
-  const stopRecording = () => {
+  const stopRecording = (shouldCancel = false) => {
     if (stopped) return;
     stopped = true;
+    cancelled = shouldCancel;
     if (recorder.state !== 'inactive') {
       recorder.stop();
     } else {
@@ -209,6 +288,7 @@ export async function startGeminiAudioRecorder({
 
   recorder.onstop = () => {
     cleanup();
+    if (cancelled) return;
     const finalMime = recorder.mimeType || mimeType || 'audio/webm';
     const blob = new Blob(chunks, { type: finalMime });
     if (blob.size < 200) {
@@ -262,9 +342,12 @@ export async function startGeminiAudioRecorder({
     // VAD optional; maxDurationMs & manual stop still work
   }
 
-  maxTimer = setTimeout(stopRecording, maxDurationMs);
+  maxTimer = setTimeout(() => stopRecording(false), maxDurationMs);
   recorder.start(250);
   onStarted?.();
 
-  return { stop: stopRecording };
+  return {
+    stop: () => stopRecording(false),
+    cancel: () => stopRecording(true),
+  };
 }

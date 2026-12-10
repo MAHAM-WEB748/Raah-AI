@@ -1,12 +1,19 @@
 """Conversational Voice Assistant endpoint."""
 
+import io
 from datetime import datetime, timezone
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.responses import StreamingResponse
+from gtts import gTTS
 
 from app.database import add_history_if_enabled
 from app.models.schemas import AudioTranscribeResponse, LanguageCode, VoiceAskResponse
 from app.services.gemini_service import GeminiConfigError, GeminiServiceError, gemini_service
-from app.services.speech_service import clean_for_speech, safety_disclaimer
+from app.services.speech_service import (
+    clean_for_speech,
+    detect_preferred_language,
+    safety_disclaimer,
+)
 from app.utils.image_utils import validate_and_prepare_image
 
 router = APIRouter(prefix="/api/voice", tags=["Voice"])
@@ -85,7 +92,8 @@ async def ask_voice_assistant(
             detail="Please speak or type a question for RaahAI.",
         )
 
-    lang: LanguageCode = "ur" if language == "ur" else "en"
+    resolved = detect_preferred_language(cleaned_question, "ur" if language == "ur" else "en")
+    lang: LanguageCode = "ur" if resolved == "ur" else "en"
     image_bytes: bytes | None = None
     mime_type = "image/jpeg"
 
@@ -117,4 +125,32 @@ async def ask_voice_assistant(
         safety_notice=safety_disclaimer("voice", lang),
         model_used=model_used,
         timestamp=datetime.now(timezone.utc).isoformat(),
+    )
+
+
+@router.get("/tts")
+async def synthesize_tts_audio(
+    text: str = Query(..., min_length=1, max_length=1500),
+    lang: str = Query("ur"),
+):
+    """Synthesize spoken MP3 audio (especially reliable for Urdu on devices without local Urdu voices)."""
+    tts_lang = "ur" if lang == "ur" else "en"
+    cleaned = clean_for_speech(text)[:1000]
+    if not cleaned:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Text is empty.")
+
+    buf = io.BytesIO()
+    try:
+        gTTS(text=cleaned, lang=tts_lang, slow=False).write_to_fp(buf)
+        buf.seek(0)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Text-to-speech synthesis failed: {exc}",
+        ) from exc
+
+    return StreamingResponse(
+        buf,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store"},
     )

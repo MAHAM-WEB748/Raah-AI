@@ -3,6 +3,7 @@ import Navbar from './components/Navbar';
 import LandingPage from './pages/LandingPage';
 import DashboardPage from './pages/DashboardPage';
 import HandsFreePage from './pages/HandsFreePage';
+import ParkinsonsPage from './pages/ParkinsonsPage';
 import CameraPage from './pages/CameraPage';
 import VoicePage from './pages/VoicePage';
 import AboutPage from './pages/AboutPage';
@@ -52,15 +53,16 @@ export default function App() {
     setIsSpeaking(false);
   }, []);
 
-  // Global Escape key shortcut for immediate emergency speech stop + Alt+1..6 page shortcuts
+  // Global Escape key shortcut for immediate emergency speech stop + Alt+1..7 page shortcuts
   useEffect(() => {
     const pageMap = {
       '1': 'landing',
       '2': 'dashboard',
       '3': 'handsfree',
-      '4': 'camera',
-      '5': 'voice',
-      '6': 'about',
+      '4': 'parkinsons',
+      '5': 'camera',
+      '6': 'voice',
+      '7': 'about',
     };
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
@@ -75,13 +77,13 @@ export default function App() {
   }, [handleStopSpeaking]);
 
   const handleSpeak = useCallback(
-    (text, onFinished) => {
+    (text, onFinished, langOverride = null) => {
       if (!text) {
         onFinished?.();
         return;
       }
       speakText(text, {
-        language: preferences.language,
+        language: langOverride || preferences.language,
         rate: preferences.speech_rate,
         onStart: () => setIsSpeaking(true),
         onEnd: () => {
@@ -219,6 +221,23 @@ export default function App() {
             language={preferences.language}
             onChangeLanguage={handleChangeLanguage}
             preferences={preferences}
+            capturedFile={capturedFile}
+            previewUrl={previewUrl}
+            onImageCaptured={handleImageCaptured}
+            onClearImage={handleClearImage}
+            onNavigate={setCurrentPage}
+            isSpeaking={isSpeaking}
+            onSpeak={handleSpeak}
+            onStopSpeaking={handleStopSpeaking}
+          />
+        )}
+
+        {currentPage === 'parkinsons' && (
+          <ParkinsonsPage
+            language={preferences.language}
+            onChangeLanguage={handleChangeLanguage}
+            preferences={preferences}
+            onUpdatePreferences={handleUpdatePreferences}
             capturedFile={capturedFile}
             previewUrl={previewUrl}
             onImageCaptured={handleImageCaptured}

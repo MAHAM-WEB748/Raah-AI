@@ -28,9 +28,15 @@ RaahAI is an AI-powered accessibility and vision assistant designed primarily fo
 8. **Safety & Hazard Scan (`POST /api/vision/safety`) & Color Helper (`POST /api/vision/colors`)**
    - Rapid hazard scan prioritizing obstacles, stairs, vehicles, and uneven paths (with white-cane safety reminders).
    - Color & clothing helper describing dominant colors, patterns, and lighting caveats.
-9. **Accessibility-First UI & SQLite Preferences**
-   - High-Contrast mode, Large-Text mode, Auto-Speak toggle, adjustable Speech Rate, screen-reader landmarks, keyboard navigation, and an always-visible **Emergency Stop Speech** button (also bound to `Escape`).
-   - SQLite stores accessibility preferences and optional opt-in text summaries (`/api/preferences`, `/api/history`). **Camera images are never stored permanently.**
+9. **Accessibility-First UI & Serverless-Ready Persistence**
+   - High-Contrast mode, Large-Text mode, Auto-Speak toggle, adjustable Speech Rate, screen-reader landmarks, keyboard navigation, and an always-visible **Emergency Stop Speech** button (`Escape`).
+   - Supports **Upstash Redis REST**, **PostgreSQL**, or **local SQLite** (with automatic `/tmp` fallback on Vercel serverless) for preferences and optional opt-in text summaries. **Camera images are never stored permanently.**
+10. **Parkinson's-Friendly Accessibility Mode (`/parkinsons` view)**
+    - Extra-large spaced touch targets, reduced motion, high focus contrast, large Start/Stop/Repeat voice controls, Slower/Normal/Faster speech speed presets, and non-diagnostic accessibility notice.
+11. **Medicine Reading & Reference Assistant (`POST /api/medicine/analyze`)**
+    - Reads medicine packaging via camera/OCR and answers medicine questions, separating packaging text read from general reference info with confidence warnings and doctor/pharmacist disclaimers.
+12. **Live Currency Converter (`POST /api/currency/convert`, `GET /api/currency/rates`)**
+    - Converts USD, PKR, GBP, EUR, SAR, AED (and more) using live exchange rates from `open.er-api.com` with timestamps and voice/text support.
 
 ---
 
