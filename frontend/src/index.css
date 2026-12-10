@@ -1,0 +1,76 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-navy-950 text-softwhite font-sans;
+  }
+
+  *:focus-visible {
+    outline: 3px solid #60a5fa;
+    outline-offset: 3px;
+  }
+}
+
+/* High-contrast accessibility mode */
+.hc-mode {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+.hc-mode .surface-card {
+  background-color: #0a0a0a !important;
+  border-color: #facc15 !important;
+  border-width: 2px !important;
+}
+
+.hc-mode .muted-text {
+  color: #f3f4f6 !important;
+}
+
+.hc-mode .primary-btn {
+  background: #facc15 !important;
+  color: #000000 !important;
+  border: 2px solid #ffffff !important;
+}
+
+/* Large text accessibility mode */
+.large-text-mode {
+  font-size: 1.15rem;
+}
+
+.large-text-mode h1 {
+  font-size: 2.75rem !important;
+  line-height: 1.15 !important;
+}
+
+.large-text-mode p,
+.large-text-mode button,
+.large-text-mode input,
+.large-text-mode label {
+  font-size: 1.125rem !important;
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+.listening-ring {
+  animation: pulseRing 1.5s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
